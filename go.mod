@@ -3,7 +3,6 @@ module github.com/muhammadirfanmubasyir-sys/golang-grpc-unary
 go 1.25.0
 
 require (
-	github.com/golang/protobuf v1.5.4
 	google.golang.org/grpc v1.81.1
 	google.golang.org/protobuf v1.36.11
 )
