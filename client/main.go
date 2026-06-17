@@ -3,9 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
-	pb "go_grpc/proto"
 	"log"
 	"time"
+
+	pb "github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/proto"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -15,7 +16,7 @@ func main() {
 	// Connect to the gRPC server
 	var opts []grpc.DialOption
 	opts = append(opts, grpc.WithTransportCredentials(insecure.NewCredentials()))
-	conn, err := grpc.NewClient("localhost:8080", opts...)
+	conn, err := grpc.NewClient("localhost:8888", opts...)
 	if err != nil {
 		log.Fatalf("Failed to connect: %v", err)
 	}
@@ -55,8 +56,8 @@ func main() {
 	fmt.Println("Updating the person's details...")
 	updateReq := &pb.UpdatePersonRequest{
 		Id:          createRes.GetId(),
-		Name:        "Luke Skywalker",
-		Email:       "luke.skywalker@codeheim.io",
+		Name:        "Muhammad Irfan Mubasyir",
+		Email:       "muhammad.irfan@google.ai",
 		PhoneNumber: "987-654-3210",
 	}
 	updateRes, err := client.Update(ctx, updateReq)

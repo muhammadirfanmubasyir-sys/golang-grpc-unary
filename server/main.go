@@ -3,9 +3,10 @@ package main
 import (
 	"context"
 	"errors"
-	pb "go_grpc/proto"
 	"log"
 	"net"
+
+	pb "github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/proto"
 
 	"google.golang.org/grpc"
 )
@@ -71,7 +72,7 @@ func (s *server) Delete(ctx context.Context, in *pb.SinglePersonRequest) (*pb.Su
 }
 
 func main() {
-	lis, err := net.Listen("tcp", ":8080")
+	lis, err := net.Listen("tcp", ":8888")
 	if err != nil {
 		panic(err)
 	}
