@@ -1,0 +1,9 @@
+services:
+  server:
+    build: .
+    ports:
+      - "8888:8888"
+    environment:
+      - GRPC_PORT=:8888
+      - LOG_LEVEL=info
+    restart: unless-stopped
