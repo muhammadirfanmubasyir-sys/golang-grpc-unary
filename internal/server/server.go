@@ -10,11 +10,11 @@ import (
 
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc"
-	"google.golang.org/grpc/health"
 	healthpb "google.golang.org/grpc/health/grpc_health_v1"
 	"google.golang.org/grpc/reflection"
 
 	"github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/internal/config"
+	"github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/internal/repository"
 	pb "github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/proto"
 )
 
@@ -22,10 +22,28 @@ type Server struct {
 	grpcServer *grpc.Server
 	logger     zerolog.Logger
 	cfg        *config.Config
-	healthSrv  *health.Server
+	repo       repository.PersonRepository
+	healthSrv  *HealthServer
 }
 
-func New(cfg *config.Config, logger zerolog.Logger) *Server {
+func New(cfg *config.Config, logger zerolog.Logger) (*Server, error) {
+	ctx := context.Background()
+
+	var repo repository.PersonRepository
+	var err error
+
+	switch cfg.StorageType {
+	case "mongo":
+		logger.Info().Str("uri", cfg.MongoDBURI).Str("db", cfg.MongoDBName).Msg("initializing mongodb repository")
+		repo, err = repository.NewMongoRepositoryWithRetry(ctx, logger, cfg.MongoDBURI, cfg.MongoDBName, 5)
+		if err != nil {
+			return nil, err
+		}
+	default:
+		logger.Info().Msg("initializing in-memory repository")
+		repo = repository.NewMemoryRepository(logger)
+	}
+
 	grpcServer := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(
 			RecoveryInterceptor(logger),
@@ -33,20 +51,24 @@ func New(cfg *config.Config, logger zerolog.Logger) *Server {
 		),
 	)
 
-	personSvc := NewPersonService(logger)
+	personSvc := NewPersonService(logger, repo)
 	pb.RegisterPersonServiceServer(grpcServer, personSvc)
 
-	healthSrv := NewHealthServer()
+	healthSrv := NewHealthServer(repo)
 	healthpb.RegisterHealthServer(grpcServer, healthSrv)
 
-	reflection.Register(grpcServer)
+	if cfg.EnableReflection {
+		reflection.Register(grpcServer)
+		logger.Info().Msg("gRPC reflection enabled")
+	}
 
 	return &Server{
 		grpcServer: grpcServer,
 		logger:     logger,
 		cfg:        cfg,
+		repo:       repo,
 		healthSrv:  healthSrv,
-	}
+	}, nil
 }
 
 func (s *Server) Run() error {
@@ -77,6 +99,11 @@ func (s *Server) Run() error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
+
+	s.logger.Info().Msg("closing repository connection...")
+	if err := s.repo.Close(); err != nil {
+		s.logger.Error().Err(err).Msg("error closing repository")
+	}
 
 	stopped := make(chan struct{})
 	go func() {

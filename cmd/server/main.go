@@ -10,7 +10,10 @@ func main() {
 	cfg := config.Load()
 	log := logger.New(cfg.LogLevel)
 
-	srv := server.New(cfg, log)
+	srv, err := server.New(cfg, log)
+	if err != nil {
+		log.Fatal().Err(err).Msg("failed to create server")
+	}
 	if err := srv.Run(); err != nil {
 		log.Fatal().Err(err).Msg("server failed")
 	}

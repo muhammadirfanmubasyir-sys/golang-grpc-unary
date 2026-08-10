@@ -8,15 +8,26 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/internal/repository"
 	pb "github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/proto"
 )
 
-func newTestService() *PersonService {
-	return NewPersonService(zerolog.Nop())
+func newTestService(repo repository.PersonRepository) *PersonService {
+	return NewPersonService(zerolog.Nop(), repo)
 }
 
 func TestCreate_Success(t *testing.T) {
-	svc := newTestService()
+	repo := &repository.MockRepository{
+		CreateFunc: func(ctx context.Context, name, email, phone string) (*repository.Person, error) {
+			return &repository.Person{
+				ID:          1,
+				Name:        name,
+				Email:       email,
+				PhoneNumber: phone,
+			}, nil
+		},
+	}
+	svc := newTestService(repo)
 	ctx := context.Background()
 
 	res, err := svc.Create(ctx, &pb.CreatePersonRequest{
@@ -36,7 +47,8 @@ func TestCreate_Success(t *testing.T) {
 }
 
 func TestCreate_MissingFields(t *testing.T) {
-	svc := newTestService()
+	repo := &repository.MockRepository{}
+	svc := newTestService(repo)
 	ctx := context.Background()
 
 	tests := []struct {
@@ -67,16 +79,20 @@ func TestCreate_MissingFields(t *testing.T) {
 }
 
 func TestRead_Success(t *testing.T) {
-	svc := newTestService()
+	repo := &repository.MockRepository{
+		GetByIDFunc: func(ctx context.Context, id int32) (*repository.Person, error) {
+			return &repository.Person{
+				ID:          1,
+				Name:        "Jane",
+				Email:       "jane@test.com",
+				PhoneNumber: "456",
+			}, nil
+		},
+	}
+	svc := newTestService(repo)
 	ctx := context.Background()
 
-	created, _ := svc.Create(ctx, &pb.CreatePersonRequest{
-		Name:        "Jane",
-		Email:       "jane@test.com",
-		PhoneNumber: "456",
-	})
-
-	res, err := svc.Read(ctx, &pb.SinglePersonRequest{Id: created.GetId()})
+	res, err := svc.Read(ctx, &pb.SinglePersonRequest{Id: 1})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -86,7 +102,12 @@ func TestRead_Success(t *testing.T) {
 }
 
 func TestRead_NotFound(t *testing.T) {
-	svc := newTestService()
+	repo := &repository.MockRepository{
+		GetByIDFunc: func(ctx context.Context, id int32) (*repository.Person, error) {
+			return nil, repository.ErrNotFound
+		},
+	}
+	svc := newTestService(repo)
 	ctx := context.Background()
 
 	_, err := svc.Read(ctx, &pb.SinglePersonRequest{Id: 999})
@@ -103,17 +124,16 @@ func TestRead_NotFound(t *testing.T) {
 }
 
 func TestUpdate_Success(t *testing.T) {
-	svc := newTestService()
+	repo := &repository.MockRepository{
+		UpdateFunc: func(ctx context.Context, id int32, name, email, phone string) error {
+			return nil
+		},
+	}
+	svc := newTestService(repo)
 	ctx := context.Background()
 
-	created, _ := svc.Create(ctx, &pb.CreatePersonRequest{
-		Name:        "Old",
-		Email:       "old@test.com",
-		PhoneNumber: "111",
-	})
-
 	res, err := svc.Update(ctx, &pb.UpdatePersonRequest{
-		Id:          created.GetId(),
+		Id:          1,
 		Name:        "New",
 		Email:       "new@test.com",
 		PhoneNumber: "222",
@@ -124,15 +144,47 @@ func TestUpdate_Success(t *testing.T) {
 	if res.GetResponse() != "Done!" {
 		t.Errorf("expected Done!, got %s", res.GetResponse())
 	}
+}
 
-	read, _ := svc.Read(ctx, &pb.SinglePersonRequest{Id: created.GetId()})
-	if read.GetName() != "New" {
-		t.Errorf("expected updated name New, got %s", read.GetName())
+func TestUpdate_MissingFields(t *testing.T) {
+	repo := &repository.MockRepository{}
+	svc := newTestService(repo)
+	ctx := context.Background()
+
+	tests := []struct {
+		name string
+		req  *pb.UpdatePersonRequest
+	}{
+		{"missing name", &pb.UpdatePersonRequest{Id: 1, Email: "a@b.com", PhoneNumber: "123"}},
+		{"missing email", &pb.UpdatePersonRequest{Id: 1, Name: "A", PhoneNumber: "123"}},
+		{"missing phone", &pb.UpdatePersonRequest{Id: 1, Name: "A", Email: "a@b.com"}},
+		{"all empty", &pb.UpdatePersonRequest{Id: 1}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := svc.Update(ctx, tt.req)
+			if err == nil {
+				t.Fatal("expected error, got nil")
+			}
+			st, ok := status.FromError(err)
+			if !ok {
+				t.Fatal("expected gRPC status error")
+			}
+			if st.Code() != codes.InvalidArgument {
+				t.Errorf("expected InvalidArgument, got %s", st.Code())
+			}
+		})
 	}
 }
 
 func TestUpdate_NotFound(t *testing.T) {
-	svc := newTestService()
+	repo := &repository.MockRepository{
+		UpdateFunc: func(ctx context.Context, id int32, name, email, phone string) error {
+			return repository.ErrNotFound
+		},
+	}
+	svc := newTestService(repo)
 	ctx := context.Background()
 
 	_, err := svc.Update(ctx, &pb.UpdatePersonRequest{
@@ -151,16 +203,15 @@ func TestUpdate_NotFound(t *testing.T) {
 }
 
 func TestDelete_Success(t *testing.T) {
-	svc := newTestService()
+	repo := &repository.MockRepository{
+		DeleteFunc: func(ctx context.Context, id int32) error {
+			return nil
+		},
+	}
+	svc := newTestService(repo)
 	ctx := context.Background()
 
-	created, _ := svc.Create(ctx, &pb.CreatePersonRequest{
-		Name:        "Del",
-		Email:       "del@test.com",
-		PhoneNumber: "333",
-	})
-
-	res, err := svc.Delete(ctx, &pb.SinglePersonRequest{Id: created.GetId()})
+	res, err := svc.Delete(ctx, &pb.SinglePersonRequest{Id: 1})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -170,7 +221,12 @@ func TestDelete_Success(t *testing.T) {
 }
 
 func TestDelete_NotFound(t *testing.T) {
-	svc := newTestService()
+	repo := &repository.MockRepository{
+		DeleteFunc: func(ctx context.Context, id int32) error {
+			return repository.ErrNotFound
+		},
+	}
+	svc := newTestService(repo)
 	ctx := context.Background()
 
 	_, err := svc.Delete(ctx, &pb.SinglePersonRequest{Id: 999})

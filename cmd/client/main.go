@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"os"
 	"time"
 
 	"github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/internal/client"
@@ -11,7 +12,12 @@ import (
 )
 
 func main() {
-	conn, svc, err := client.New("localhost:8888")
+	addr := os.Getenv("GRPC_CLIENT_ADDR")
+	if addr == "" {
+		addr = "localhost:8888"
+	}
+
+	conn, svc, err := client.New(addr)
 	if err != nil {
 		log.Fatal(err)
 	}
