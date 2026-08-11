@@ -22,6 +22,30 @@ Production-ready gRPC service implementing a Person CRUD API with MongoDB suppor
 - [protoc](https://grpc.io/docs/protoc-installation/) (only if modifying `.proto` files)
 - [grpcurl](https://github.com/fullstorydev/grpcurl) (optional, for API debugging)
 
+## Dependencies
+
+### Core
+
+| Library | Version | Purpose |
+|---------|---------|---------|
+| `google.golang.org/grpc` | v1.83.0 | gRPC framework |
+| `google.golang.org/protobuf` | v1.36.11 | Protocol Buffers |
+| `github.com/rs/zerolog` | v1.35.1 | Structured logging |
+| `go.mongodb.org/mongo-driver/v2` | v2.8.0 | Official MongoDB Go Driver |
+
+### Testing
+
+| Library | Version | Purpose |
+|---------|---------|---------|
+| `github.com/testcontainers/testcontainers-go` | v0.44.0 | Integration tests with Docker |
+
+### MongoDB Driver Features Used
+
+- **Connection pooling** (MaxPoolSize: 100, MinPoolSize: 10)
+- **Automatic retry** (RetryWrites, RetryReads)
+- **BSON encoding/decoding**
+- **Health checks** (Ping)
+
 ## Project Structure
 
 ```
