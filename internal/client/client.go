@@ -10,7 +10,10 @@ import (
 )
 
 func New(addr string) (*grpc.ClientConn, pb.PersonServiceClient, error) {
-	conn, err := grpc.NewClient(addr, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	conn, err := grpc.NewClient(
+		"passthrough:///"+addr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+	)
 	if err != nil {
 		return nil, nil, fmt.Errorf("failed to connect: %w", err)
 	}

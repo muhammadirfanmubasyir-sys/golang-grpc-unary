@@ -15,6 +15,7 @@ import (
 	"google.golang.org/grpc/reflection"
 
 	"github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/internal/config"
+	"github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/internal/repository"
 	pb "github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/proto"
 )
 
@@ -23,9 +24,10 @@ type Server struct {
 	logger     zerolog.Logger
 	cfg        *config.Config
 	healthSrv  *health.Server
+	repo       repository.PersonRepository
 }
 
-func New(cfg *config.Config, logger zerolog.Logger) *Server {
+func New(cfg *config.Config, logger zerolog.Logger, repo repository.PersonRepository) *Server {
 	grpcServer := grpc.NewServer(
 		grpc.ChainUnaryInterceptor(
 			RecoveryInterceptor(logger),
@@ -33,7 +35,7 @@ func New(cfg *config.Config, logger zerolog.Logger) *Server {
 		),
 	)
 
-	personSvc := NewPersonService(logger)
+	personSvc := NewPersonService(logger, repo)
 	pb.RegisterPersonServiceServer(grpcServer, personSvc)
 
 	healthSrv := NewHealthServer()
@@ -46,6 +48,7 @@ func New(cfg *config.Config, logger zerolog.Logger) *Server {
 		logger:     logger,
 		cfg:        cfg,
 		healthSrv:  healthSrv,
+		repo:       repo,
 	}
 }
 
@@ -90,6 +93,10 @@ func (s *Server) Run() error {
 		s.grpcServer.Stop()
 	case <-stopped:
 		s.logger.Info().Msg("gRPC server stopped gracefully")
+	}
+
+	if err := s.repo.Close(); err != nil {
+		s.logger.Error().Err(err).Msg("failed to close repository")
 	}
 
 	return nil

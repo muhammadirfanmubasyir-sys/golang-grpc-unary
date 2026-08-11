@@ -1,4 +1,4 @@
-.PHONY: proto build run-server run-client test docker-build docker-up clean
+.PHONY: proto build run-server run-client test test-unit test-integration docker-build docker-up clean
 
 proto:
 	protoc --go_out=. --go_opt=paths=source_relative \
@@ -15,8 +15,20 @@ run-server:
 run-client:
 	go run ./cmd/client
 
+run-client-docker:
+	wsl bash -c "cd /mnt/d/PROJECTS/golang/projects/golang-grpc-unary && GRPC_CLIENT_ADDR=localhost:8888 go run ./cmd/client"
+
+run-client-wsl:
+	wsl bash -c "cd /mnt/d/PROJECTS/golang/projects/golang-grpc-unary && GRPC_CLIENT_ADDR=localhost:8888 go run ./cmd/client"
+	
 test:
 	go test -v ./...
+
+test-unit:
+	go test -v -run "Memory|TestCreate|TestRead|TestUpdate|TestDelete" ./internal/repository/ ./internal/server/
+
+test-integration:
+	go test -v -run "Redis" -timeout=300s ./internal/repository/
 
 docker-build:
 	docker build -t golang-grpc-unary .

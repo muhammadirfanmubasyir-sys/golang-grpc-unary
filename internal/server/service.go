@@ -2,35 +2,25 @@ package server
 
 import (
 	"context"
-	"sync"
 
 	"github.com/rs/zerolog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/internal/repository"
 	pb "github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/proto"
 )
-
-type person struct {
-	ID          int32
-	Name        string
-	Email       string
-	PhoneNumber string
-}
 
 type PersonService struct {
 	pb.UnimplementedPersonServiceServer
 	logger zerolog.Logger
-	store  map[int32]person
-	mu     sync.RWMutex
-	nextID int32
+	repo   repository.PersonRepository
 }
 
-func NewPersonService(logger zerolog.Logger) *PersonService {
+func NewPersonService(logger zerolog.Logger, repo repository.PersonRepository) *PersonService {
 	return &PersonService{
 		logger: logger,
-		store:  make(map[int32]person),
-		nextID: 1,
+		repo:   repo,
 	}
 }
 
@@ -40,16 +30,11 @@ func (s *PersonService) Create(ctx context.Context, req *pb.CreatePersonRequest)
 		return nil, status.Error(codes.InvalidArgument, "name, email, and phoneNumber are required")
 	}
 
-	s.mu.Lock()
-	p := person{
-		ID:          s.nextID,
-		Name:        req.GetName(),
-		Email:       req.GetEmail(),
-		PhoneNumber: req.GetPhoneNumber(),
+	p, err := s.repo.Create(ctx, req.GetName(), req.GetEmail(), req.GetPhoneNumber())
+	if err != nil {
+		s.logger.Error().Err(err).Msg("create failed: repository error")
+		return nil, status.Error(codes.Internal, "failed to create person")
 	}
-	s.store[s.nextID] = p
-	s.nextID++
-	s.mu.Unlock()
 
 	s.logger.Info().
 		Int32("id", p.ID).
@@ -67,13 +52,14 @@ func (s *PersonService) Create(ctx context.Context, req *pb.CreatePersonRequest)
 }
 
 func (s *PersonService) Read(ctx context.Context, req *pb.SinglePersonRequest) (*pb.PersonProfileResponse, error) {
-	s.mu.RLock()
-	p, ok := s.store[req.GetId()]
-	s.mu.RUnlock()
-
-	if !ok {
-		s.logger.Warn().Int32("id", req.GetId()).Msg("read failed: not found")
-		return nil, status.Errorf(codes.NotFound, "person with id %d not found", req.GetId())
+	p, err := s.repo.GetByID(ctx, req.GetId())
+	if err != nil {
+		if err == repository.ErrNotFound {
+			s.logger.Warn().Int32("id", req.GetId()).Msg("read failed: not found")
+			return nil, status.Errorf(codes.NotFound, "person with id %d not found", req.GetId())
+		}
+		s.logger.Error().Err(err).Msg("read failed: repository error")
+		return nil, status.Error(codes.Internal, "failed to read person")
 	}
 
 	s.logger.Info().Int32("id", p.ID).Str("name", p.Name).Msg("person read")
@@ -92,41 +78,36 @@ func (s *PersonService) Update(ctx context.Context, req *pb.UpdatePersonRequest)
 		return nil, status.Error(codes.InvalidArgument, "name, email, and phoneNumber are required")
 	}
 
-	s.mu.Lock()
-	p, ok := s.store[req.GetId()]
-	if !ok {
-		s.mu.Unlock()
-		s.logger.Warn().Int32("id", req.GetId()).Msg("update failed: not found")
-		return nil, status.Errorf(codes.NotFound, "person with id %d not found", req.GetId())
+	_, err := s.repo.Update(ctx, req.GetId(), req.GetName(), req.GetEmail(), req.GetPhoneNumber())
+	if err != nil {
+		if err == repository.ErrNotFound {
+			s.logger.Warn().Int32("id", req.GetId()).Msg("update failed: not found")
+			return nil, status.Errorf(codes.NotFound, "person with id %d not found", req.GetId())
+		}
+		s.logger.Error().Err(err).Msg("update failed: repository error")
+		return nil, status.Error(codes.Internal, "failed to update person")
 	}
 
-	p.Name = req.GetName()
-	p.Email = req.GetEmail()
-	p.PhoneNumber = req.GetPhoneNumber()
-	s.store[p.ID] = p
-	s.mu.Unlock()
-
 	s.logger.Info().
-		Int32("id", p.ID).
-		Str("name", p.Name).
-		Str("email", p.Email).
-		Str("phone", p.PhoneNumber).
+		Int32("id", req.GetId()).
+		Str("name", req.GetName()).
+		Str("email", req.GetEmail()).
+		Str("phone", req.GetPhoneNumber()).
 		Msg("person updated")
 
 	return &pb.SuccessResponse{Response: "Done!"}, nil
 }
 
 func (s *PersonService) Delete(ctx context.Context, req *pb.SinglePersonRequest) (*pb.SuccessResponse, error) {
-	s.mu.Lock()
-	_, ok := s.store[req.GetId()]
-	if !ok {
-		s.mu.Unlock()
-		s.logger.Warn().Int32("id", req.GetId()).Msg("delete failed: not found")
-		return nil, status.Errorf(codes.NotFound, "person with id %d not found", req.GetId())
+	err := s.repo.Delete(ctx, req.GetId())
+	if err != nil {
+		if err == repository.ErrNotFound {
+			s.logger.Warn().Int32("id", req.GetId()).Msg("delete failed: not found")
+			return nil, status.Errorf(codes.NotFound, "person with id %d not found", req.GetId())
+		}
+		s.logger.Error().Err(err).Msg("delete failed: repository error")
+		return nil, status.Error(codes.Internal, "failed to delete person")
 	}
-
-	delete(s.store, req.GetId())
-	s.mu.Unlock()
 
 	s.logger.Info().Int32("id", req.GetId()).Msg("person deleted")
 

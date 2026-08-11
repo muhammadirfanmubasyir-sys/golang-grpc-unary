@@ -8,11 +8,13 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/internal/repository"
 	pb "github.com/muhammadirfanmubasyir-sys/golang-grpc-unary/proto"
 )
 
 func newTestService() *PersonService {
-	return NewPersonService(zerolog.Nop())
+	repo := repository.NewMemoryRepository()
+	return NewPersonService(zerolog.Nop(), repo)
 }
 
 func TestCreate_Success(t *testing.T) {
